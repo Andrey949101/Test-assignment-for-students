@@ -2,12 +2,20 @@ from fastapi import FastAPI, HTTPException
 
 from app.config import settings
 from app.data_loader import DataValidationError, load_navigation_data
+from app.intent_parser import fallback_parse_intent
+from app.query_engine import execute_query
+from app.schemas import ErrorResponse, Intent, QueryRequest, QueryResponse
 
 app = FastAPI(
     title="Semantic Search Engine for GNSS/INS Data",
     description="REST API for natural language analytics over navigation telemetry data.",
     version="0.1.0",
 )
+
+
+@app.on_event("startup")
+def startup_event() -> None:
+    app.state.df = load_navigation_data(settings.data_path)
 
 
 @app.get("/health")
@@ -18,11 +26,14 @@ def health_check() -> dict:
 @app.get("/data/summary")
 def data_summary() -> dict:
     try:
-        df = load_navigation_data(settings.data_path)
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
-    except DataValidationError as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+        df = app.state.df
+    except AttributeError:
+        try:
+            df = load_navigation_data(settings.data_path)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=500, detail=str(exc))
+        except DataValidationError as exc:
+            raise HTTPException(status_code=500, detail=str(exc))
 
     return {
         "status": "ok",
@@ -34,3 +45,34 @@ def data_summary() -> dict:
         "min_acceleration_ms2": round(float(df["acceleration_ms2"].min()), 3),
         "max_acceleration_ms2": round(float(df["acceleration_ms2"].max()), 3),
     }
+
+
+@app.post("/query", response_model=QueryResponse | ErrorResponse)
+def query_navigation_data(request: QueryRequest) -> QueryResponse | ErrorResponse:
+    parsed_intent = fallback_parse_intent(request.query)
+
+    metadata = {
+        "llm_used": False,
+        "fallback_used": True,
+        "parser": "rule_based_fallback",
+    }
+
+    if parsed_intent.intent == Intent.UNKNOWN:
+        return ErrorResponse(
+            query=request.query,
+            error={
+                "code": "unknown_intent",
+                "message": "Не удалось сопоставить запрос с поддерживаемым типом аналитики.",
+            },
+            metadata=metadata,
+        )
+
+    result = execute_query(app.state.df, parsed_intent)
+
+    return QueryResponse(
+        status="success",
+        query=request.query,
+        intent=parsed_intent.intent,
+        result=result,
+        metadata=metadata,
+    )
