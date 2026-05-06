@@ -2,7 +2,7 @@ from fastapi import FastAPI, HTTPException
 
 from app.config import settings
 from app.data_loader import DataValidationError, load_navigation_data
-from app.intent_parser import fallback_parse_intent
+from app.intent_parser import parse_intent
 from app.query_engine import execute_query
 from app.schemas import ErrorResponse, Intent, QueryRequest, QueryResponse
 
@@ -48,21 +48,29 @@ def data_summary() -> dict:
 
 
 @app.post("/query", response_model=QueryResponse | ErrorResponse)
-def query_navigation_data(request: QueryRequest) -> QueryResponse | ErrorResponse:
-    parsed_intent = fallback_parse_intent(request.query)
-
-    metadata = {
-        "llm_used": False,
-        "fallback_used": True,
-        "parser": "rule_based_fallback",
-    }
+async def query_navigation_data(request: QueryRequest) -> QueryResponse | ErrorResponse:
+    parsed_intent, metadata = await parse_intent(request.query)
 
     if parsed_intent.intent == Intent.UNKNOWN:
         return ErrorResponse(
             query=request.query,
             error={
-                "code": "unknown_intent",
-                "message": "Не удалось сопоставить запрос с поддерживаемым типом аналитики.",
+                "code": "unsupported_query",
+                "message": "Запрос не относится к поддерживаемым сценариям аналитики.",
+                "supported_intents": [
+                    "max_speed",
+                    "bad_quality",
+                    "twilight_position",
+                    "hard_braking",
+                    "m11_route",
+                ],
+                "examples": [
+                    "Какая была максимальная скорость?",
+                    "Покажи все моменты, когда качество позиционирования было плохим",
+                    "Получить положение тягача в сумерках",
+                    "Найди участки, где тягач резко тормозил",
+                    "Когда тягач находился в пределах трассы М11?",
+                ],
             },
             metadata=metadata,
         )

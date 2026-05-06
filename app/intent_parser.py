@@ -1,3 +1,4 @@
+from app.llm_client import LLMIntentError, classify_intent_with_llm
 from app.schemas import Intent, ParsedIntent
 
 
@@ -94,3 +95,30 @@ def fallback_parse_intent(query: str) -> ParsedIntent:
         return build_parsed_intent(Intent.M11_ROUTE)
 
     return build_parsed_intent(Intent.UNKNOWN)
+
+
+async def parse_intent(query: str) -> tuple[ParsedIntent, dict]:
+    """
+    Main intent parsing function.
+
+    First tries OpenRouter LLM.
+    Falls back to rule-based parser on any LLM failure.
+    """
+    try:
+        parsed = await classify_intent_with_llm(query)
+
+        return parsed, {
+            "llm_used": True,
+            "fallback_used": False,
+            "parser": "openrouter",
+        }
+
+    except LLMIntentError as exc:
+        parsed = fallback_parse_intent(query)
+
+        return parsed, {
+            "llm_used": False,
+            "fallback_used": True,
+            "parser": "rule_based_fallback",
+            "fallback_reason": str(exc),
+        }
