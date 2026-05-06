@@ -1,0 +1,11 @@
+services:
+  semantic-search-api:
+    build: .
+    container_name: semantic-search-api
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      - DATA_PATH=/app/data.csv
+    restart: unless-stopped

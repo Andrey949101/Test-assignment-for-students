@@ -3,7 +3,6 @@ import pandas as pd
 
 
 TIMESTAMP_UNIT = "ns"
-MOSCOW_UTC_OFFSET_HOURS = 3
 
 
 def add_derived_metrics(df: pd.DataFrame) -> pd.DataFrame:
@@ -40,10 +39,11 @@ def add_derived_metrics(df: pd.DataFrame) -> pd.DataFrame:
     result.loc[result["dt_seconds"] <= 0, "acceleration_ms2"] = np.nan
     result.loc[~np.isfinite(result["acceleration_ms2"]), "acceleration_ms2"] = np.nan
 
-    result["datetime_moscow"] = (
-        pd.to_datetime(result["_timestamp"], unit=TIMESTAMP_UNIT, utc=True)
-        + pd.Timedelta(hours=MOSCOW_UTC_OFFSET_HOURS)
-    )
+    result["datetime_moscow"] = pd.to_datetime(
+        result["_timestamp"],
+        unit=TIMESTAMP_UNIT,
+        utc=True,
+    ).dt.tz_convert("Europe/Moscow")
 
     result["hour_moscow"] = result["datetime_moscow"].dt.hour
 

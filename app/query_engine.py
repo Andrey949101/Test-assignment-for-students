@@ -23,15 +23,17 @@ def format_timestamp(value: Any) -> str:
 
 
 def row_to_point(row: pd.Series) -> dict[str, Any]:
+    pos_type = int(row["pos_type__type"])
+
     return {
         "timestamp": format_timestamp(row["datetime_moscow"]),
         "latitude": round(float(row["latitude"]), 9),
         "longitude": round(float(row["longitude"]), 9),
+        "status": pos_type,
+        "pos_type": pos_type,
         "horizontal_speed": round(float(row["horizontal_speed_kmh"]), 3),
         "speed_units": "km/h",
-        "pos_type": int(row["pos_type__type"]),
     }
-
 
 def limited_points(df: pd.DataFrame, limit: int) -> list[dict[str, Any]]:
     return [row_to_point(row) for _, row in df.head(limit).iterrows()]
